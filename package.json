@@ -4,17 +4,18 @@
   "private": true,
   "description": "Vereda: coordenadas UTM/geográficas, puntos, rutas y mapa sin conexión",
   "dependencies": {
+    "@capacitor-community/keep-awake": "5.0.1",
     "@capacitor/android": "6.2.4",
     "@capacitor/cli": "6.2.4",
     "@capacitor/core": "6.2.4",
     "@capacitor/filesystem": "6.0.4",
     "@capacitor/geolocation": "6.1.1",
     "@capacitor/share": "6.0.4",
-    "@capacitor-community/keep-awake": "5.0.1",
+    "jszip": "^3.10.1",
     "leaflet": "1.9.4"
   },
   "scripts": {
-    "prepare-web": "mkdir -p www/lib && cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css www/lib/",
+    "prepare-web": "mkdir -p www/lib && cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css node_modules/jszip/dist/jszip.min.js www/lib/",
     "android:setup": "npm run prepare-web && npx cap add android && node scripts/patch-android.js && npx cap sync android",
     "android:apk": "cd android && ./gradlew assembleDebug"
   }

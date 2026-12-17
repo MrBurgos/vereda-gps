@@ -77,9 +77,9 @@ nav .n{font-family:var(--num);font-size:12px;color:var(--mute);margin-left:4px}
 .empty{color:var(--mute);padding:30px 10px;text-align:center;line-height:1.5}
 
 /* Mapa */
-#map{position:absolute;inset:0;background:#cfd8d6}
-.mapbtns{position:absolute;right:10px;top:10px;z-index:500;display:flex;flex-direction:column;gap:8px}
-.mapbtns button{width:46px;height:46px;border-radius:6px;background:var(--bg);border:1px solid var(--line);font-size:13px;font-weight:600}
+#map{position:absolute;inset:0;background:#cfd8d6;z-index:0}
+.mapbtns{position:absolute;right:10px;top:10px;z-index:500;display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.mapbtns button{min-width:60px;height:46px;padding:0 10px;white-space:nowrap;border-radius:6px;background:var(--bg);border:1px solid var(--line);font-size:14px;font-weight:600}
 .mapbtns button.on{background:var(--flag);color:var(--flag-ink);border-color:var(--flag)}
 .mapcoord{position:absolute;left:10px;top:10px;z-index:500;background:rgba(13,27,32,.9);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-family:var(--num);font-size:12px;line-height:1.5}
 .sheet{position:absolute;left:0;right:0;bottom:0;z-index:600;background:var(--panel);border-top:1px solid var(--line);padding:12px 14px calc(12px + 0px)}
@@ -96,6 +96,19 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 dialog h2{font-size:18px;margin-bottom:10px}
 dialog input{width:100%;font:inherit;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:10px;margin-bottom:12px}
 dialog .btns{display:flex;gap:8px;justify-content:flex-end}
+.tbtns{display:flex;gap:8px}
+.toolbar{flex-wrap:wrap}
+dialog label{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+dialog .btns{flex-wrap:wrap}
+.seg{display:flex;margin-bottom:14px}
+.seg button{flex:1;padding:10px;background:var(--bg);border:1px solid var(--line);font-weight:600}
+.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}
+.seg button.on{background:var(--flag);border-color:var(--flag);color:var(--flag-ink)}
+.gerr{color:var(--bad);font-size:14px;min-height:20px;margin-bottom:8px}
+#optList{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.opt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px}
+.opt b{font-size:17px}.opt span{font-size:13px;color:var(--mute)}
+.opt.on{border-color:var(--flag)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom,0px));background:var(--text);color:var(--bg);padding:10px 16px;border-radius:6px;font-weight:600;z-index:2000;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -159,10 +172,13 @@ dialog .btns{display:flex;gap:8px;justify-content:flex-end}
     <div class="mapbtns">
       <button id="centerBtn" title="Centrar en mi ubicación">Yo</button>
       <button id="followBtn" title="Seguir mi ubicación">Seguir</button>
+      <button id="layerBtn" title="Tipo de mapa">Capas</button>
+      <button id="gotoBtn" title="Ir a unas coordenadas">Ir a</button>
     </div>
     <div class="sheetbar"><button id="offBtn">Mapa sin conexión</button></div>
     <div class="sheet" id="sheet" hidden>
       <h2>Mapa sin conexión</h2>
+      <div id="layerName" style="font-size:13px;color:var(--flag);margin-bottom:6px"></div>
       <p>Descarga el área que ves en pantalla. Acércate a la zona de trabajo antes de descargar.</p>
       <div class="line">
         <label for="maxZ">Detalle hasta</label>
@@ -187,13 +203,13 @@ dialog .btns{display:flex;gap:8px;justify-content:flex-end}
 
   <!-- PUNTOS -->
   <section class="view" id="view-points" aria-label="Puntos">
-    <div class="toolbar"><h2>Puntos guardados</h2><button class="btn sm" id="expPts">Exportar GPX</button></div>
+    <div class="toolbar"><h2>Puntos guardados</h2><div class="tbtns"><button class="btn sm" id="impPts">Importar</button><button class="btn sm" id="expPts">Exportar todo</button></div></div>
     <div id="ptList"></div>
   </section>
 
   <!-- RUTAS -->
   <section class="view" id="view-routes" aria-label="Rutas">
-    <div class="toolbar"><h2>Rutas guardadas</h2><button class="btn sm" id="expRts">Exportar GPX</button></div>
+    <div class="toolbar"><h2>Rutas guardadas</h2><div class="tbtns"><button class="btn sm" id="impRts">Importar</button><button class="btn sm" id="expRts">Exportar todo</button></div></div>
     <div id="rtList"></div>
   </section>
 </main>
@@ -215,9 +231,37 @@ dialog .btns{display:flex;gap:8px;justify-content:flex-end}
     </div>
   </form>
 </dialog>
+<dialog id="optDlg">
+  <h2 id="optTitle"></h2>
+  <div id="optList"></div>
+  <div class="btns"><button class="btn sm" type="button" id="optCancel">Cancelar</button></div>
+</dialog>
+<dialog id="gotoDlg">
+  <h2>Ir a una ubicación</h2>
+  <div class="seg"><button type="button" data-m="geo" class="on">Geográficas</button><button type="button" data-m="utm">UTM</button></div>
+  <div id="gGeo">
+    <label for="gLat">Latitud</label><input id="gLat" inputmode="text" autocomplete="off" placeholder="19.902723  ó  19°54'09.8&quot;N">
+    <label for="gLon">Longitud</label><input id="gLon" inputmode="text" autocomplete="off" placeholder="-88.815163  ó  88°48'54.6&quot;O">
+  </div>
+  <div id="gUtm" hidden>
+    <label for="uZone">Zona (con letra)</label><input id="uZone" inputmode="text" autocomplete="off" placeholder="16Q">
+    <label for="uHem">Hemisferio (solo si no escribes la letra)</label>
+    <select id="uHem" style="width:100%;margin-bottom:12px"><option value="N">Norte</option><option value="S">Sur</option></select>
+    <label for="uE">Este (m)</label><input id="uE" inputmode="decimal" autocomplete="off" placeholder="309983">
+    <label for="uN">Norte (m)</label><input id="uN" inputmode="decimal" autocomplete="off" placeholder="2201742">
+  </div>
+  <div class="gerr" id="gErr" role="alert"></div>
+  <div class="btns">
+    <button class="btn sm" type="button" id="gCancel">Cancelar</button>
+    <button class="btn sm" type="button" id="gSave">Guardar punto</button>
+    <button class="btn primary sm" type="button" id="gGo">Ir al mapa</button>
+  </div>
+</dialog>
+<input type="file" id="impFile" hidden>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="lib/leaflet.js"></script>
+<script src="lib/jszip.min.js"></script>
 <script>
 "use strict";
 
@@ -243,6 +287,20 @@ function toUTM(lat, lon){
   const bands = "CDEFGHJKLMNPQRSTUVWX";
   const band = lat < -80 ? "C" : lat >= 84 ? "X" : bands[Math.min(19, Math.floor((lat+80)/8))];
   return { zone, band, easting:E, northing:Nn };
+}
+function fromUTM(zone, north, E, N){
+  const a = 6378137, f = 1/298.257223563, k0 = 0.9996, e2 = f*(2-f), ep2 = e2/(1-e2);
+  const e1 = (1 - Math.sqrt(1-e2))/(1 + Math.sqrt(1-e2));
+  const x = E - 500000, y = north ? N : N - 1e7, M = y/k0;
+  const mu = M/(a*(1 - e2/4 - 3*e2*e2/64 - 5*e2**3/256));
+  const phi1 = mu + (3*e1/2 - 27*e1**3/32)*Math.sin(2*mu) + (21*e1*e1/16 - 55*e1**4/32)*Math.sin(4*mu)
+    + (151*e1**3/96)*Math.sin(6*mu) + (1097*e1**4/512)*Math.sin(8*mu);
+  const s = Math.sin(phi1), c = Math.cos(phi1), t = Math.tan(phi1);
+  const N1 = a/Math.sqrt(1 - e2*s*s), T1 = t*t, C1 = ep2*c*c, R1 = a*(1-e2)/Math.pow(1 - e2*s*s, 1.5), D = x/(N1*k0);
+  const lat = phi1 - (N1*t/R1)*(D*D/2 - (5+3*T1+10*C1-4*C1*C1-9*ep2)*D**4/24 + (61+90*T1+298*C1+45*T1*T1-252*ep2-3*C1*C1)*D**6/720);
+  const lon0 = (zone-1)*6 - 180 + 3;
+  const lon = lon0 + ((D - (1+2*T1+C1)*D**3/6 + (5-2*C1+28*T1-3*C1*C1+8*ep2+24*T1*T1)*D**5/120)/c)/D2R;
+  return { lat: lat/D2R, lon };
 }
 function toDMS(v, isLat){
   const hem = isLat ? (v>=0?"N":"S") : (v>=0?"E":"O");
@@ -285,15 +343,17 @@ function ask(title, value){
     dlg.showModal(); $("dlgInput").select();
   });
 }
-async function download(name, text, type){
+async function download(name, data, type, b64){
   if (CAP && CAP.Filesystem && CAP.Share){
     try{
-      const r = await CAP.Filesystem.writeFile({ path:name, data:text, directory:"CACHE", encoding:"utf8" });
-      await CAP.Share.share({ title:name, url:r.uri, dialogTitle:"Guardar o compartir archivo GPX" });
+      const o = { path:name, data, directory:"CACHE" }; if (!b64) o.encoding = "utf8";
+      const r = await CAP.Filesystem.writeFile(o);
+      await CAP.Share.share({ title:name, url:r.uri, dialogTitle:"Guardar o compartir archivo" });
     }catch(e){ if (!/cancel/i.test(String(e && e.message))) toast("No se pudo exportar el archivo"); }
     return;
   }
-  const url = URL.createObjectURL(new Blob([text], {type}));
+  const blob = b64 ? new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type}) : new Blob([data], {type});
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(url), 2000);
 }
@@ -368,10 +428,11 @@ function renderPoints(){
   box.innerHTML = points.map(p => `
     <div class="item" data-id="${p.id}">
       <h3>${esc(p.name)}</h3>
-      <div class="meta">${p.lat.toFixed(6)}°, ${p.lon.toFixed(6)}°<br>${utmStr(p.lat,p.lon)}<br>${p.alt!=null?"Alt "+p.alt.toFixed(1)+" m · ":""}±${p.acc.toFixed(1)} m<br>${fmtDate(p.t)}</div>
+      <div class="meta">${p.lat.toFixed(6)}°, ${p.lon.toFixed(6)}°<br>${utmStr(p.lat,p.lon)}<br>${p.alt!=null?"Alt "+p.alt.toFixed(1)+" m":""}${p.alt!=null&&p.acc!=null?" · ":""}${p.acc!=null?"±"+p.acc.toFixed(1)+" m":""}<br>${fmtDate(p.t)}</div>
       <div class="btns">
         <button class="btn sm" data-a="view">Ver en mapa</button>
         <button class="btn sm" data-a="copy">Copiar</button>
+        <button class="btn sm" data-a="export">Exportar</button>
         <button class="btn sm" data-a="rename">Renombrar</button>
         <button class="btn sm danger" data-a="del">Eliminar</button>
       </div>
@@ -381,6 +442,7 @@ $("ptList").addEventListener("click", async e => {
   const b = e.target.closest("button[data-a]"); if (!b) return;
   const id = +b.closest(".item").dataset.id, p = points.find(x => x.id === id); if (!p) return;
   if (b.dataset.a === "view"){ show("map"); follow = false; syncFollow(); map.setView([p.lat,p.lon], Math.max(map.getZoom(),16)); }
+  if (b.dataset.a === "export"){ exportItems("points", [p], p.name); }
   if (b.dataset.a === "copy"){ copy(`${p.name}: ${p.lat.toFixed(6)}, ${p.lon.toFixed(6)} | ${utmStr(p.lat,p.lon)}`); }
   if (b.dataset.a === "rename"){ const n = await ask("Nombre del punto", p.name); if (n){ p.name = n; store("mojon.points", points); renderPoints(); drawSaved(); } }
   if (b.dataset.a === "del"){ if (confirm(`¿Eliminar «${p.name}»?`)){ points = points.filter(x => x.id !== id); store("mojon.points", points); renderPoints(); drawSaved(); } }
@@ -455,7 +517,7 @@ function renderRoutes(){
       <div class="meta">${fmtDist(r.dist)} · ${fmtDur(r.dur)} · ${r.pts.length} puntos<br>Inicio: ${fmtDate(r.start)}<br>Salida UTM: ${utmStr(a.lat,a.lon)}<br>Llegada UTM: ${utmStr(b.lat,b.lon)}</div>
       <div class="btns">
         <button class="btn sm" data-a="view">Ver en mapa</button>
-        <button class="btn sm" data-a="gpx">Exportar GPX</button>
+        <button class="btn sm" data-a="export">Exportar</button>
         <button class="btn sm" data-a="rename">Renombrar</button>
         <button class="btn sm danger" data-a="del">Eliminar</button>
       </div></div>`; }).join("");
@@ -464,7 +526,7 @@ $("rtList").addEventListener("click", async e => {
   const b = e.target.closest("button[data-a]"); if (!b) return;
   const id = +b.closest(".item").dataset.id, r = routes.find(x => x.id === id); if (!r) return;
   if (b.dataset.a === "view"){ show("map"); follow = false; syncFollow(); map.fitBounds(L.latLngBounds(r.pts.map(p => [p.lat,p.lon])), {padding:[30,30]}); }
-  if (b.dataset.a === "gpx"){ download(safeName(r.name)+".gpx", gpx([], [r]), "application/gpx+xml"); }
+  if (b.dataset.a === "export"){ exportItems("routes", [r], r.name); }
   if (b.dataset.a === "rename"){ const n = await ask("Nombre de la ruta", r.name); if (n){ r.name = n; store("mojon.routes", routes); renderRoutes(); } }
   if (b.dataset.a === "del"){ if (confirm(`¿Eliminar «${r.name}»?`)){ routes = routes.filter(x => x.id !== id); store("mojon.routes", routes); renderRoutes(); drawSaved(); } }
 });
@@ -480,9 +542,125 @@ async function copy(text){
   try{ await navigator.clipboard.writeText(text); toast("Copiado"); }
   catch(e){ const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); toast("Copiado"); }catch(_){ toast("No se pudo copiar"); } ta.remove(); }
 }
-$("expPts").onclick = () => points.length ? download("puntos.gpx", gpx(points, []), "application/gpx+xml") : toast("No hay puntos para exportar");
-$("expRts").onclick = () => routes.length ? download("rutas.gpx", gpx([], routes), "application/gpx+xml") : toast("No hay rutas para exportar");
+$("expPts").onclick = () => exportItems("points", points, "puntos");
+$("expRts").onclick = () => exportItems("routes", routes, "rutas");
 $("copyBtn").onclick = () => pos ? copy(`${pos.lat.toFixed(6)}, ${pos.lon.toFixed(6)} | ${utmStr(pos.lat,pos.lon)}`) : toast("Aún no hay posición GPS");
+
+
+/* ============ ARCHIVOS: EXPORTAR E IMPORTAR ============ */
+function pickOne(title, opts, current){
+  return new Promise(res => {
+    const d = $("optDlg"); $("optTitle").textContent = title;
+    $("optList").innerHTML = opts.map(o => `<button type="button" class="opt${o.id===current?" on":""}" data-id="${esc(o.id)}"><b>${esc(o.label)}</b><span>${esc(o.desc||"")}</span></button>`).join("");
+    let done = false; const fin = v => { if (done) return; done = true; d.close(); res(v); };
+    $("optList").onclick = e => { const b = e.target.closest("button[data-id]"); if (b) fin(b.dataset.id); };
+    $("optCancel").onclick = () => fin(null); d.oncancel = () => fin(null);
+    d.showModal();
+  });
+}
+const FORMATS = [
+  { id:"kml", label:"KML", desc:"Google Earth, QGIS, Google My Maps" },
+  { id:"kmz", label:"KMZ", desc:"KML comprimido (Google Earth)" },
+  { id:"csv", label:"CSV", desc:"Excel o Calc, con coordenadas UTM" },
+  { id:"gpx", label:"GPX", desc:"Garmin y apps de senderismo" }
+];
+const ISO = t => new Date(t || Date.now()).toISOString();
+const q = v => `"${String(v).replace(/"/g,'""')}"`;
+const z0 = v => v == null ? 0 : v;
+
+function kmlDoc(pts, rts, title){
+  const a = pts.map(p => `<Placemark><name>${esc(p.name)}</name><description>${esc(utmStr(p.lat,p.lon))}</description><TimeStamp><when>${ISO(p.t)}</when></TimeStamp><Point><coordinates>${p.lon},${p.lat},${z0(p.alt)}</coordinates></Point></Placemark>`).join("\n");
+  const b = rts.map(r => `<Placemark><name>${esc(r.name)}</name><description>${esc(fmtDist(r.dist)+" - "+r.pts.length+" puntos")}</description><TimeStamp><when>${ISO(r.start)}</when></TimeStamp><Style><LineStyle><color>ff8b4fff</color><width>4</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>${r.pts.map(p => `${p.lon},${p.lat},${z0(p.alt)}`).join(" ")}</coordinates></LineString></Placemark>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(title)}</name>\n${a}\n${b}\n</Document></kml>`;
+}
+function csvDoc(kind, items){
+  const utm = (lat, lon) => { const u = toUTM(lat, lon); return [q(u.zone+u.band), u.easting.toFixed(2), u.northing.toFixed(2)]; };
+  const n1 = v => v != null ? v.toFixed(1) : "";
+  const rows = [];
+  if (kind === "points"){
+    rows.push("nombre,latitud,longitud,zona_utm,este_m,norte_m,altitud_m,precision_m,fecha_iso");
+    items.forEach(p => rows.push([q(p.name), p.lat.toFixed(7), p.lon.toFixed(7), ...utm(p.lat,p.lon), n1(p.alt), n1(p.acc), ISO(p.t)].join(",")));
+  } else {
+    rows.push("ruta,n,fecha_iso,latitud,longitud,zona_utm,este_m,norte_m,altitud_m,precision_m");
+    items.forEach(r => r.pts.forEach((p,i) => rows.push([q(r.name), i+1, ISO(p.t), p.lat.toFixed(7), p.lon.toFixed(7), ...utm(p.lat,p.lon), n1(p.alt), n1(p.acc)].join(","))));
+  }
+  return "\ufeff" + rows.join("\r\n");
+}
+async function buildFile(fmt, kind, items, base){
+  const pts = kind === "points" ? items : [], rts = kind === "routes" ? items : [], name = safeName(base);
+  if (fmt === "kml") return { name:name+".kml", data:kmlDoc(pts,rts,base), mime:"application/vnd.google-earth.kml+xml" };
+  if (fmt === "kmz"){ const z = new JSZip(); z.file("doc.kml", kmlDoc(pts,rts,base));
+    return { name:name+".kmz", data:await z.generateAsync({type:"base64", compression:"DEFLATE"}), b64:true, mime:"application/vnd.google-earth.kmz" }; }
+  if (fmt === "csv") return { name:name+".csv", data:csvDoc(kind,items), mime:"text/csv" };
+  return { name:name+".gpx", data:gpx(pts,rts), mime:"application/gpx+xml" };
+}
+async function exportItems(kind, items, base){
+  if (!items.length){ toast("No hay datos para exportar"); return; }
+  const fmt = await pickOne("Exportar como", FORMATS); if (!fmt) return;
+  try{ const f = await buildFile(fmt, kind, items, base); await download(f.name, f.data, f.mime, f.b64); }
+  catch(e){ toast("No se pudo crear el archivo"); }
+}
+
+let idSeq = 0; const newId = () => Date.now()*100 + (idSeq++ % 100);
+const tagsOf = (el, t) => Array.from(el.getElementsByTagNameNS("*", t));
+const textOf = (el, t) => { const e = tagsOf(el, t)[0]; return e ? e.textContent.trim() : ""; };
+const okLL = c => isFinite(c.lat) && isFinite(c.lon) && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180;
+function parseCoords(str){
+  return str.trim().split(/\s+/).map(c => { const a = c.split(",").map(Number); return { lon:a[0], lat:a[1], alt:isFinite(a[2]) && a[2] !== 0 ? a[2] : null }; }).filter(okLL);
+}
+function mkRoute(name, pts){
+  pts = pts.filter(okLL); if (pts.length < 2) return null;
+  let d = 0; for (let i = 1; i < pts.length; i++) d += haversine(pts[i-1], pts[i]);
+  const start = pts[0].t, end = pts[pts.length-1].t;
+  return { id:newId(), name, start, end, dur:Math.max(0, end-start), dist:d, pts };
+}
+function parseKML(doc){
+  const out = { pts:[], rts:[] }, now = Date.now();
+  tagsOf(doc, "Placemark").forEach(pm => {
+    const name = textOf(pm, "name") || "Sin nombre", w = Date.parse(textOf(pm, "when")), t0 = isFinite(w) ? w : now;
+    tagsOf(pm, "Point").forEach(pt => { const c = parseCoords(textOf(pt, "coordinates"))[0]; if (c) out.pts.push({ id:newId(), name, lat:c.lat, lon:c.lon, alt:c.alt, acc:null, t:t0 }); });
+    [...tagsOf(pm, "LineString"), ...tagsOf(pm, "LinearRing")].forEach(ls => {
+      const r = mkRoute(name, parseCoords(textOf(ls, "coordinates")).map(c => ({ ...c, acc:null, t:t0 }))); if (r) out.rts.push(r); });
+    tagsOf(pm, "Track").forEach(tr => {
+      const whens = tagsOf(tr, "when").map(e => Date.parse(e.textContent));
+      const r = mkRoute(name, tagsOf(tr, "coord").map((e,k) => { const a = e.textContent.trim().split(/\s+/).map(Number);
+        return { lon:a[0], lat:a[1], alt:isFinite(a[2]) && a[2] !== 0 ? a[2] : null, acc:null, t:isFinite(whens[k]) ? whens[k] : t0 }; }));
+      if (r) out.rts.push(r); });
+  });
+  return out;
+}
+function parseGPX(doc){
+  const out = { pts:[], rts:[] }, now = Date.now();
+  const ll = el => { const e = parseFloat(textOf(el, "ele")), t = Date.parse(textOf(el, "time"));
+    return { lat:parseFloat(el.getAttribute("lat")), lon:parseFloat(el.getAttribute("lon")), alt:isFinite(e) ? e : null, acc:null, t:isFinite(t) ? t : now }; };
+  tagsOf(doc, "wpt").forEach(w => { const c = ll(w); if (okLL(c)) out.pts.push({ id:newId(), name:textOf(w, "name") || "Sin nombre", ...c }); });
+  tagsOf(doc, "trk").forEach(tk => { const r = mkRoute(textOf(tk, "name") || "Ruta importada", tagsOf(tk, "trkpt").map(ll)); if (r) out.rts.push(r); });
+  tagsOf(doc, "rte").forEach(rt => { const r = mkRoute(textOf(rt, "name") || "Ruta importada", tagsOf(rt, "rtept").map(ll)); if (r) out.rts.push(r); });
+  return out;
+}
+async function importFile(file){
+  let text;
+  if (/\.kmz$/i.test(file.name)){
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const f = zip.file("doc.kml") || zip.file(/\.kml$/i)[0];
+    if (!f) throw new Error("El KMZ no contiene un archivo KML");
+    text = await f.async("string");
+  } else text = new TextDecoder("utf-8").decode(await file.arrayBuffer());
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) throw new Error("Formato no compatible. Usa KML, KMZ o GPX");
+  return doc.documentElement.localName.toLowerCase() === "gpx" ? parseGPX(doc) : parseKML(doc);
+}
+$("impPts").onclick = $("impRts").onclick = () => $("impFile").click();
+$("impFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try{
+    const r = await importFile(f);
+    if (!r.pts.length && !r.rts.length){ toast("No se encontraron puntos ni rutas en el archivo"); return; }
+    if (r.pts.length){ points = [...r.pts, ...points]; store("mojon.points", points); renderPoints(); }
+    if (r.rts.length){ routes = [...r.rts, ...routes]; store("mojon.routes", routes); renderRoutes(); }
+    drawSaved(); toast(`Importados: ${r.pts.length} puntos y ${r.rts.length} rutas`);
+  }catch(err){ toast(err.message || "No se pudo importar el archivo"); }
+};
 
 /* ============ WAKE LOCK ============ */
 let wl = null;
@@ -510,21 +688,33 @@ const putTile = (k, b) => idb("readwrite", s => s.put(b, k));
 const countTiles = () => idb("readonly", s => s.count()).catch(() => 0);
 const clearTiles = () => idb("readwrite", s => s.clear());
 
-const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const url = (z,x,y) => TILE_URL.replace("{z}",z).replace("{x}",x).replace("{y}",y);
+const LAYERS = {
+  osm:  { name:"Calles (OpenStreetMap)", desc:"Mapa general de calles y lugares", url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png", max:19, attr:"© OpenStreetMap" },
+  topo: { name:"Topográfico (OpenTopoMap)", desc:"Curvas de nivel y relieve", url:"https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", sub:"abc", max:17, attr:"© OpenTopoMap, © OpenStreetMap" },
+  sat:  { name:"Satélite (Esri)", desc:"Imágenes satelitales", url:"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", max:19, attr:"Esri, Maxar, Earthstar Geographics" },
+  hot:  { name:"Humanitario (HOT)", desc:"Calles con estilo claro, útil en campo", url:"https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", sub:"abc", max:19, attr:"© OpenStreetMap, HOT" }
+};
+let curLayer = (() => { const v = load("mojon.layer", "osm"); return LAYERS[v] ? v : "osm"; })();
+function tileUrl(id, z, x, y){
+  const l = LAYERS[id], s = l.sub || "abc";
+  return l.url.replace("{z}", z).replace("{x}", x).replace("{y}", y).replace("{s}", s[(x+y) % s.length]);
+}
+const tkey = (id, z, x, y) => `${id}/${z}/${x}/${y}`;
 
 const OfflineLayer = L.TileLayer.extend({
   createTile(c, done){
-    const img = document.createElement("img"); img.alt = "";
-    getTile(`${c.z}/${c.x}/${c.y}`).then(blob => {
-      if (blob){
-        const u = URL.createObjectURL(blob);
-        img.onload = () => { URL.revokeObjectURL(u); done(null, img); };
-        img.onerror = () => done(null, img); img.src = u;
-      } else {
-        img.onload = () => done(null, img); img.onerror = e => done(e, img); img.src = url(c.z, c.x, c.y);
-      }
-    });
+    const id = this.options.lid, img = document.createElement("img"); img.alt = "";
+    getTile(tkey(id, c.z, c.x, c.y))
+      .then(b => b || (id === "osm" ? getTile(`${c.z}/${c.x}/${c.y}`) : null))
+      .then(blob => {
+        if (blob){
+          const u = URL.createObjectURL(blob);
+          img.onload = () => { URL.revokeObjectURL(u); done(null, img); };
+          img.onerror = () => done(null, img); img.src = u;
+        } else {
+          img.onload = () => done(null, img); img.onerror = e => done(e, img); img.src = tileUrl(id, c.z, c.x, c.y);
+        }
+      });
     return img;
   }
 });
@@ -534,9 +724,10 @@ function tileXY(lat, lon, z){
   const r = lat*D2R, y = Math.floor((1 - Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n);
   return [Math.min(n-1,Math.max(0,x)), Math.min(n-1,Math.max(0,y))];
 }
+let dlAbort = null;
 function tileList(){
-  const b = map.getBounds(), z0 = Math.round(map.getZoom()), z1 = +$("maxZ").value, list = [];
-  for (let z = z0; z <= z1; z++){
+  const b = map.getBounds(), zi = Math.round(map.getZoom()), z1 = Math.min(+$("maxZ").value, LAYERS[curLayer].max), list = [];
+  for (let z = zi; z <= z1; z++){
     const [x0,y0] = tileXY(b.getNorth(), b.getWest(), z), [x1,y1] = tileXY(b.getSouth(), b.getEast(), z);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++){ list.push([z,x,y]); if (list.length > 5000) return list; }
   }
@@ -550,21 +741,21 @@ function updateEstimate(){
   $("estimate").style.color = over ? "var(--bad)" : "";
   $("dlBtn").disabled = over || n === 0 || !!dlAbort;
 }
-async function updateCount(){ $("tileCount").textContent = `Guardadas en el dispositivo: ${await countTiles()} teselas`; }
+async function updateCount(){ $("tileCount").textContent = `Guardadas en el dispositivo: ${await countTiles()} teselas (todas las capas)`; }
 
-let dlAbort = null;
 async function downloadArea(){
   const list = tileList(); if (!list.length || list.length > MAX_TILES) return;
+  const id = curLayer;
   dlAbort = { stop:false }; const ab = dlAbort;
   $("prog").hidden = false; $("prog").max = list.length; $("prog").value = 0;
   $("cancelDl").hidden = false; $("dlBtn").disabled = true;
   let done = 0, fail = 0, i = 0;
   async function worker(){
     while (!ab.stop && i < list.length){
-      const [z,x,y] = list[i++], key = `${z}/${x}/${y}`;
+      const [z,x,y] = list[i++], key = tkey(id, z, x, y);
       try{
         if (!(await getTile(key))){
-          const r = await fetch(url(z,x,y)); if (!r.ok) throw 0;
+          const r = await fetch(tileUrl(id, z, x, y)); if (!r.ok) throw 0;
           await putTile(key, await r.blob());
         }
       }catch(e){ fail++; }
@@ -580,11 +771,19 @@ async function downloadArea(){
 
 /* ============ MAPA ============ */
 const map = L.map("map", { zoomControl:false, attributionControl:true }).setView([20, -88], 5);
-L.control.zoom({ position:"topright" }).addTo(map);
-const baseLayer = new OfflineLayer(TILE_URL, { maxZoom:19, attribution:"© OpenStreetMap" }).addTo(map);
+L.control.zoom({ position:"bottomright", zoomInTitle:"Acercar", zoomOutTitle:"Alejar" }).addTo(map);
+let baseLayer = null;
+function setLayer(id){
+  curLayer = id; const l = LAYERS[id];
+  if (baseLayer) map.removeLayer(baseLayer);
+  baseLayer = new OfflineLayer(l.url, { lid:id, maxZoom:l.max, subdomains:l.sub || "abc", attribution:l.attr }).addTo(map);
+  baseLayer.bringToBack(); map.setMaxZoom(l.max);
+  $("layerName").textContent = "Capa: " + l.name; store("mojon.layer", id); updateEstimate();
+}
+setLayer(curLayer);
 const savedLayer = L.layerGroup().addTo(map);
 const recLine = L.polyline([], { color:"#ff4f8b", weight:5 }).addTo(map);
-let meMarker = null, meCircle = null, centered = false;
+let meMarker = null, meCircle = null, centered = false, gMarker = null;
 
 function drawSaved(){
   savedLayer.clearLayers();
@@ -613,6 +812,70 @@ $("maxZ").onchange = updateEstimate;
 $("dlBtn").onclick = downloadArea;
 $("cancelDl").onclick = () => { if (dlAbort) dlAbort.stop = true; };
 $("clearTiles").onclick = async () => { if (confirm("¿Borrar todos los mapas guardados?")){ await clearTiles(); updateCount(); baseLayer.redraw(); toast("Mapas borrados"); } };
+
+/* Tipo de mapa */
+$("layerBtn").onclick = async () => {
+  const id = await pickOne("Tipo de mapa", Object.entries(LAYERS).map(([k,v]) => ({ id:k, label:v.name, desc:v.desc })), curLayer);
+  if (id && id !== curLayer) setLayer(id);
+};
+
+/* Ir a unas coordenadas (geográficas o UTM) */
+let gMode = "geo";
+const gd = $("gotoDlg");
+function setGMode(m){
+  gMode = m; $("gGeo").hidden = m !== "geo"; $("gUtm").hidden = m !== "utm"; $("gErr").textContent = "";
+  document.querySelectorAll("#gotoDlg .seg button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
+}
+document.querySelectorAll("#gotoDlg .seg button").forEach(b => b.onclick = () => setGMode(b.dataset.m));
+function parseCoord(str){
+  const t = str.trim().toUpperCase().replace(/,/g, ".");
+  const nums = t.match(/\d+(?:\.\d+)?/g); if (!nums) return NaN;
+  let v = 0; nums.slice(0,3).forEach((n,i) => v += parseFloat(n)/Math.pow(60,i));
+  const letters = t.replace(/[^A-Z]/g, "");
+  if (t.startsWith("-") || letters.includes("S") || letters.includes("W") || letters.includes("O")) v = -v;
+  return v;
+}
+const num = x => Number(String(x).trim().replace(/\s/g, "").replace(",", "."));
+function readGoto(){
+  const err = m => { $("gErr").textContent = m; return null; };
+  if (gMode === "geo"){
+    const lat = parseCoord($("gLat").value), lon = parseCoord($("gLon").value);
+    if (!isFinite(lat) || Math.abs(lat) > 90) return err("Latitud no válida. Usa grados decimales (19.902723) o grados, minutos y segundos.");
+    if (!isFinite(lon) || Math.abs(lon) > 180) return err("Longitud no válida. Usa grados decimales (-88.815163) o grados, minutos y segundos.");
+    return { lat, lon };
+  }
+  const m = $("uZone").value.trim().toUpperCase().match(/^(\d{1,2})\s*([C-HJ-NP-X])?$/);
+  if (!m || +m[1] < 1 || +m[1] > 60) return err("Zona no válida. Escribe el número y la letra, por ejemplo 16Q.");
+  const north = m[2] ? m[2] >= "N" : $("uHem").value === "N";
+  const E = num($("uE").value), N = num($("uN").value);
+  if (!isFinite(E) || E < 100000 || E > 900000) return err("Este no válido: debe estar entre 100000 y 900000.");
+  if (!isFinite(N) || N < 0 || N > 10000000) return err("Norte no válido: debe estar entre 0 y 10000000.");
+  return fromUTM(+m[1], north, E, N);
+}
+$("gotoBtn").onclick = () => {
+  $("gErr").textContent = "";
+  if (pos && !$("gLat").value && !$("uE").value){
+    const u = toUTM(pos.lat, pos.lon);
+    $("gLat").value = pos.lat.toFixed(6); $("gLon").value = pos.lon.toFixed(6);
+    $("uZone").value = u.zone + u.band; $("uE").value = Math.round(u.easting); $("uN").value = Math.round(u.northing);
+  }
+  gd.showModal();
+};
+$("gCancel").onclick = () => gd.close();
+$("gGo").onclick = () => {
+  const c = readGoto(); if (!c) return; gd.close();
+  follow = false; syncFollow();
+  if (gMarker) map.removeLayer(gMarker);
+  gMarker = L.circleMarker([c.lat,c.lon], { radius:10, color:"#0d1b20", weight:3, fillColor:"#f2c14e", fillOpacity:1 }).addTo(map)
+    .bindPopup(`<b>Ubicación buscada</b><br>${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}<br>${utmStr(c.lat,c.lon)}`).openPopup();
+  map.setView([c.lat,c.lon], Math.max(map.getZoom(), 16));
+};
+$("gSave").onclick = async () => {
+  const c = readGoto(); if (!c) return; gd.close();
+  const name = await ask("Nombre del punto", `Punto ${points.length+1}`); if (name === null) return;
+  points.unshift({ id:newId(), name, lat:c.lat, lon:c.lon, alt:null, acc:null, t:Date.now() });
+  store("mojon.points", points); renderPoints(); drawSaved(); toast("Punto guardado");
+};
 
 /* ============ NAVEGACIÓN ============ */
 function show(v){
