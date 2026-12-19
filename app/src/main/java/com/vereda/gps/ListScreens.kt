@@ -139,16 +139,21 @@ fun RoutesScreen() {
                 val key = "r${r.id}"; val on = key in shown
                 val a = r.pts.first(); val b = r.pts.last()
                 Plate {
+                    if (r.polygon) Text("POLÍGONO", color = C.flag, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(r.name, color = C.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "${Geo.fmtDist(r.dist)} · ${fmtDur(r.dur)} · ${r.pts.size} puntos\nInicio: ${fmtDate(r.start)}\nSalida UTM: ${Geo.utmStr(a.lat, a.lon)}\nLlegada UTM: ${Geo.utmStr(b.lat, b.lon)}",
+                        if (r.polygon)
+                            "Área: ${Geo.fmtArea(Geo.areaM2(r.pts))}\nPerímetro: ${Geo.fmtDist(Geo.perimeter(r.pts, true))} · ${r.pts.size} vértices\nInicio: ${fmtDate(r.start)} · ${fmtDur(r.dur)}\nPrimer vértice UTM: ${Geo.utmStr(a.lat, a.lon)}"
+                        else
+                            "${Geo.fmtDist(r.dist)} · ${fmtDur(r.dur)} · ${r.pts.size} puntos\nInicio: ${fmtDate(r.start)}\nSalida UTM: ${Geo.utmStr(a.lat, a.lon)}\nLlegada UTM: ${Geo.utmStr(b.lat, b.lon)}",
                         color = C.mute, fontFamily = Mono, fontSize = 13.sp, lineHeight = 20.sp
                     )
                     Spacer(Modifier.height(10.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Btn(if (on) "Quitar del mapa" else "Ver en mapa", small = true) { if (on) AppState.hide(key) else AppState.show(key, true) }
                         Btn("Exportar", small = true) { export = ExportReq("routes", emptyList(), listOf(r), r.name) }
+                        if (r.pts.size >= 3) Btn(if (r.polygon) "Convertir a ruta" else "Convertir a polígono", small = true) { AppState.setPolygon(r.id, !r.polygon) }
                         Btn("Renombrar", small = true) { rename = r }
                         Btn("Eliminar", small = true, kind = BtnKind.Danger) { delete = r }
                     }

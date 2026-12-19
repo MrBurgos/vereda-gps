@@ -157,9 +157,16 @@ fun PanelScreen() {
             AppState.toast(if (cfg.mode == "manual") "Ruta iniciada. Agrega los puntos con el botón" else "Ruta iniciada")
         }
     }
-    if (askFinish) PromptDialog("Nombre de la ruta", "Ruta " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(rec?.start ?: System.currentTimeMillis()))) { name ->
-        askFinish = false
-        if (name != null) { if (Recorder.finish(name) != null) AppState.toast("Ruta guardada") }
+    if (askFinish) {
+        val cur = rec
+        FinishDialog(
+            "Ruta " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(cur?.start ?: System.currentTimeMillis())),
+            canPolygon = (cur?.pts?.size ?: 0) >= 3,
+            areaText = if (cur != null && cur.pts.size >= 3) "Área: " + Geo.fmtArea(Geo.areaM2(cur.pts)) + " · Perímetro: " + Geo.fmtDist(Geo.perimeter(cur.pts, true)) else null
+        ) { name, poly ->
+            askFinish = false
+            if (name != null && Recorder.finish(name, poly) != null) AppState.toast(if (poly) "Polígono guardado" else "Ruta guardada")
+        }
     }
     if (askDiscardShort) ConfirmDialog("La ruta tiene muy pocos puntos. ¿Descartarla?", "Descartar") { ok -> askDiscardShort = false; if (ok) Recorder.cancel() }
     if (askCancel) ConfirmDialog("¿Cancelar la ruta en curso? Se descartarán sus ${rec?.pts?.size ?: 0} puntos.", "Cancelar ruta") { ok ->
@@ -241,6 +248,32 @@ fun Dial(heading: Float?, modifier: Modifier = Modifier) {
             letter("S", 0f, 1f, C.text.toArgb()); letter("O", -1f, 0f, C.text.toArgb())
         }
     }
+}
+
+@Composable
+fun FinishDialog(initial: String, canPolygon: Boolean, areaText: String?, onDone: (String?, Boolean) -> Unit) {
+    var name by remember { mutableStateOf(initial) }
+    var poly by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { onDone(null, false) },
+        containerColor = C.panel,
+        title = { Text("Guardar ruta", color = C.text) },
+        text = {
+            Column {
+                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).clickable(enabled = canPolygon) { poly = !poly }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = poly && canPolygon, onCheckedChange = { poly = it }, enabled = canPolygon)
+                    Column {
+                        Text("Guardar como polígono", color = if (canPolygon) C.text else C.mute, fontSize = 16.sp)
+                        Text(if (canPolygon) "Une el último punto con el primero y calcula el área" else "Necesita al menos 3 puntos", color = C.mute, fontSize = 12.sp)
+                    }
+                }
+                if (poly && canPolygon && areaText != null) Text(areaText, color = C.flag, fontFamily = Mono, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(name.trim().ifEmpty { initial }, poly && canPolygon) }) { Text("Guardar", color = C.flag) } },
+        dismissButton = { TextButton(onClick = { onDone(null, false) }) { Text("Cancelar", color = C.mute) } }
+    )
 }
 
 @Composable

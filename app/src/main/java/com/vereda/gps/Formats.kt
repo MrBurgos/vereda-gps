@@ -68,15 +68,21 @@ object Formats {
                 .append(z0(p.alt)).append("</coordinates></Point></Placemark>\n")
         }
         for (r in routes) {
+            val poly = r.polygon && r.pts.size >= 3
+            val desc = if (poly) "Área: " + Geo.fmtArea(Geo.areaM2(r.pts)) + " - Perímetro: " + Geo.fmtDist(Geo.perimeter(r.pts, true)) + " - " + r.pts.size + " vértices"
+            else Geo.fmtDist(r.dist) + " - " + r.pts.size + " puntos"
             sb.append("<Placemark><name>").append(esc(r.name)).append("</name><description>")
-                .append(esc(Geo.fmtDist(r.dist) + " - " + r.pts.size + " puntos")).append("</description><TimeStamp><when>")
-                .append(iso(r.start)).append("</when></TimeStamp><Style><LineStyle><color>ff8b4fff</color><width>4</width></LineStyle></Style>")
-                .append("<LineString><tessellate>1</tessellate><coordinates>")
-            r.pts.forEachIndexed { i, p ->
+                .append(esc(desc)).append("</description><TimeStamp><when>")
+                .append(iso(r.start)).append("</when></TimeStamp><Style><LineStyle><color>ff8b4fff</color><width>4</width></LineStyle>")
+            if (poly) sb.append("<PolyStyle><color>5f8b4fff</color></PolyStyle>")
+            sb.append("</Style>")
+            val ring = if (poly) r.pts + r.pts.first() else r.pts
+            sb.append(if (poly) "<Polygon><tessellate>1</tessellate><outerBoundaryIs><LinearRing><coordinates>" else "<LineString><tessellate>1</tessellate><coordinates>")
+            ring.forEachIndexed { i, p ->
                 if (i > 0) sb.append(' ')
                 sb.append(p.lon).append(',').append(p.lat).append(',').append(z0(p.alt))
             }
-            sb.append("</coordinates></LineString></Placemark>\n")
+            sb.append(if (poly) "</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n" else "</coordinates></LineString></Placemark>\n")
         }
         sb.append("</Document></kml>")
         return sb.toString()
@@ -95,9 +101,14 @@ object Formats {
             rows.add("nombre,latitud,longitud,zona_utm,este_m,norte_m,altitud_m,precision_m,fecha_iso")
             for (p in points) rows.add(listOf(q(p.name), num(p.lat, 7), num(p.lon, 7), utm(p.lat, p.lon), n1(p.alt), n1(p.acc), iso(p.t)).joinToString(","))
         } else {
-            rows.add("ruta,n,fecha_iso,latitud,longitud,zona_utm,este_m,norte_m,altitud_m,precision_m")
-            for (r in routes) r.pts.forEachIndexed { i, p ->
-                rows.add(listOf(q(r.name), (i + 1).toString(), iso(p.t), num(p.lat, 7), num(p.lon, 7), utm(p.lat, p.lon), n1(p.alt), n1(p.acc)).joinToString(","))
+            rows.add("ruta,n,fecha_iso,latitud,longitud,zona_utm,este_m,norte_m,altitud_m,precision_m,poligono,area_m2,perimetro_m")
+            for (r in routes) {
+                val poly = r.polygon && r.pts.size >= 3
+                val area = if (poly) num(Geo.areaM2(r.pts), 1) else ""
+                val per = num(Geo.perimeter(r.pts, poly), 1)
+                r.pts.forEachIndexed { i, p ->
+                    rows.add(listOf(q(r.name), (i + 1).toString(), iso(p.t), num(p.lat, 7), num(p.lon, 7), utm(p.lat, p.lon), n1(p.alt), n1(p.acc), if (poly) "1" else "0", area, per).joinToString(","))
+                }
             }
         }
         return "\uFEFF" + rows.joinToString("\r\n")
@@ -113,7 +124,7 @@ object Formats {
         }
         for (r in routes) {
             sb.append("<trk><name>").append(esc(r.name)).append("</name><trkseg>\n")
-            for (p in r.pts) {
+            for (p in (if (r.polygon && r.pts.isNotEmpty()) r.pts + r.pts.first() else r.pts)) {
                 sb.append("<trkpt lat=\"").append(p.lat).append("\" lon=\"").append(p.lon).append("\">")
                 if (p.alt != null) sb.append("<ele>").append(num(p.alt, 1)).append("</ele>")
                 sb.append("<time>").append(iso(p.t)).append("</time></trkpt>\n")
@@ -163,12 +174,14 @@ object Formats {
             else Pt(lat, lon, if (alt != null && alt != 0.0) alt else null, null, t0)
         }
 
-    private fun mkRoute(name: String, pts: List<Pt>): Route? {
-        if (pts.size < 2) return null
+    private fun mkRoute(name: String, all: List<Pt>, polygon: Boolean = false): Route? {
+        // En un polígono KML el último vértice repite al primero: se quita
+        val pts = if (polygon && all.size > 1 && all.first().lat == all.last().lat && all.first().lon == all.last().lon) all.dropLast(1) else all
+        if (pts.size < (if (polygon) 3 else 2)) return null
         var d = 0.0
         for (i in 1 until pts.size) d += Geo.haversine(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon)
         val start = pts.first().t; val end = pts.last().t
-        return Route(newId(), name, start, end, maxOf(0L, end - start), d, pts)
+        return Route(newId(), name, start, end, maxOf(0L, end - start), d, pts, polygon)
     }
 
     private fun parseKml(doc: Document, now: Long): Imported {
@@ -181,8 +194,17 @@ object Formats {
                 val c = parseCoords(pt.text("coordinates"), t0).firstOrNull()
                 if (c != null) points.add(Waypoint(newId(), name, c.lat, c.lon, c.alt, null, t0))
             }
-            for (ls in pm.tags("LineString") + pm.tags("LinearRing")) {
+            for (ls in pm.tags("LineString")) {
                 mkRoute(name, parseCoords(ls.text("coordinates"), t0))?.let { routes.add(it) }
+            }
+            for (poly in pm.tags("Polygon")) {      // solo el contorno exterior; los huecos se ignoran
+                val ring = poly.tags("outerBoundaryIs").firstOrNull()?.tags("LinearRing")?.firstOrNull() ?: continue
+                mkRoute(name, parseCoords(ring.text("coordinates"), t0), polygon = true)?.let { routes.add(it) }
+            }
+            for (ring in pm.tags("LinearRing")) {   // anillos sueltos, fuera de un Polygon
+                val parent = ring.parentNode?.localName
+                if (parent == "outerBoundaryIs" || parent == "innerBoundaryIs") continue
+                mkRoute(name, parseCoords(ring.text("coordinates"), t0))?.let { routes.add(it) }
             }
             for (tr in pm.tags("Track")) {
                 val whens = tr.tags("when").map { parseIso(it.textContent) }

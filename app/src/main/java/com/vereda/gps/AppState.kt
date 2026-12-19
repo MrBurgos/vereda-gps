@@ -63,6 +63,12 @@ object AppState {
         Store.saveRoutes(routes.value)
     }
 
+    /** Convierte una ruta en polígono (o al revés). Necesita al menos 3 puntos. */
+    fun setPolygon(id: Long, polygon: Boolean) {
+        routes.value = routes.value.map { if (it.id == id && it.pts.size >= 3) it.copy(polygon = polygon) else it }
+        Store.saveRoutes(routes.value)
+    }
+
     fun deletePoint(id: Long) {
         points.value = points.value.filter { it.id != id }
         Store.savePoints(points.value)

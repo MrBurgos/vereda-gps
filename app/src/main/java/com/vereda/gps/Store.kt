@@ -67,7 +67,7 @@ object Store {
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
             Route(o.getLong("id"), o.getString("name"), o.getLong("start"), o.getLong("end"), o.getLong("dur"),
-                o.getDouble("dist"), ptsFrom(o.getJSONArray("pts")))
+                o.getDouble("dist"), ptsFrom(o.getJSONArray("pts")), o.optBoolean("poly", false))
         }
     } catch (_: Exception) { emptyList() }
 
@@ -75,7 +75,7 @@ object Store {
         val a = JSONArray()
         l.forEach { r ->
             a.put(JSONObject().put("id", r.id).put("name", r.name).put("start", r.start).put("end", r.end)
-                .put("dur", r.dur).put("dist", r.dist).put("pts", ptsJson(r.pts)))
+                .put("dur", r.dur).put("dist", r.dist).put("pts", ptsJson(r.pts)).put("poly", r.polygon))
         }
         write("routes.json", a.toString())
     }

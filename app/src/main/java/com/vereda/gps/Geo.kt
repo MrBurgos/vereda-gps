@@ -118,6 +118,47 @@ object Geo {
         return best
     }
 
+    private fun mPerDegLat(lat: Double) = 111132.92 - 559.82 * cos(2 * lat * D2R) + 1.175 * cos(4 * lat * D2R)
+    private fun mPerDegLon(lat: Double) = 111412.84 * cos(lat * D2R) - 93.5 * cos(3 * lat * D2R)
+
+    /** Área en m² de un polígono (se cierra solo), con proyección local sobre el elipsoide WGS84. */
+    fun areaM2(pts: List<Pt>): Double {
+        if (pts.size < 3) return 0.0
+        val lat0 = pts.sumOf { it.lat } / pts.size
+        val lon0 = pts[0].lon
+        val kx = mPerDegLon(lat0); val ky = mPerDegLat(lat0)
+        var s = 0.0
+        for (i in pts.indices) {
+            val a = pts[i]; val b = pts[(i + 1) % pts.size]
+            s += ((a.lon - lon0) * kx) * ((b.lat - lat0) * ky) - ((b.lon - lon0) * kx) * ((a.lat - lat0) * ky)
+        }
+        return abs(s) / 2
+    }
+
+    /** Longitud en metros; con closed=true suma el tramo que une el último punto con el primero. */
+    fun perimeter(pts: List<Pt>, closed: Boolean): Double {
+        var d = 0.0
+        for (i in 1 until pts.size) d += haversine(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon)
+        if (closed && pts.size > 2) d += haversine(pts.last().lat, pts.last().lon, pts.first().lat, pts.first().lon)
+        return d
+    }
+
+    /** ¿El punto está dentro del polígono? */
+    fun contains(pts: List<Pt>, lat: Double, lon: Double): Boolean {
+        var inside = false
+        var j = pts.size - 1
+        for (i in pts.indices) {
+            val a = pts[i]; val b = pts[j]
+            if ((a.lat > lat) != (b.lat > lat) && lon < (b.lon - a.lon) * (lat - a.lat) / (b.lat - a.lat) + a.lon) inside = !inside
+            j = i
+        }
+        return inside
+    }
+
+    fun fmtArea(m2: Double): String =
+        if (m2 >= 10_000) String.format(java.util.Locale.US, "%.2f ha (%.0f m²)", m2 / 10_000, m2)
+        else String.format(java.util.Locale.US, "%.0f m²", m2)
+
     fun fmtDist(m: Double): String =
         if (m >= 1000) String.format(java.util.Locale.US, "%.2f km", m / 1000) else "${m.roundToInt()} m"
 

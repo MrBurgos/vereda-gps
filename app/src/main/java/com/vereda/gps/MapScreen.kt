@@ -78,7 +78,7 @@ object Layers {
 }
 
 class GLine(val label: String, val lat: Double, val lon: Double, val dist: Double, val bearing: Double, val line: Boolean)
-class GRow(val key: String, val name: String, val lines: List<GLine>)
+class GRow(val key: String, val name: String, val lines: List<GLine>, val extra: String? = null)
 
 fun guideRows(fix: Fix?, shown: Set<String>, search: LatLon?, points: List<Waypoint>, routes: List<Route>): List<GRow> {
     val rows = ArrayList<GRow>()
@@ -92,11 +92,14 @@ fun guideRows(fix: Fix?, shown: Set<String>, search: LatLon?, points: List<Waypo
             rows.add(GRow(k, p.name, listOfNotNull(mk("", p.lat, p.lon, true))))
         } else {
             val r = routes.firstOrNull { "r${it.id}" == k } ?: continue
-            val near = if (fix != null) Geo.nearestOnRoute(fix.lat, fix.lon, r.pts) else null
+            val closed = r.polygon && r.pts.size >= 3
+            val near = if (fix != null) Geo.nearestOnRoute(fix.lat, fix.lon, if (closed) r.pts + r.pts.first() else r.pts) else null
+            val extra = if (!closed) null else "Área: " + Geo.fmtArea(Geo.areaM2(r.pts)) +
+                    (if (fix == null) "" else if (Geo.contains(r.pts, fix.lat, fix.lon)) " · estás dentro" else " · estás fuera")
             rows.add(GRow(k, r.name, listOfNotNull(
-                mk("Inicio", r.pts.first().lat, r.pts.first().lon, false),
-                near?.let { mk("Más cercano", it.lat, it.lon, true) }
-            )))
+                mk(if (closed) "Primer vértice" else "Inicio", r.pts.first().lat, r.pts.first().lon, false),
+                near?.let { mk(if (closed) "Borde más cercano" else "Más cercano", it.lat, it.lon, true) }
+            ), extra))
         }
     }
     if (search != null) rows.add(GRow("g", "Ubicación buscada", listOfNotNull(mk("", search.lat, search.lon, true))))
@@ -122,12 +125,19 @@ class VeredaOverlay(private val density: Float) : Overlay() {
     private fun dp(v: Float) = v * density
     private fun xy(pj: Projection, lat: Double, lon: Double): Point { gp.setCoords(lat, lon); return pj.toPixels(gp, pt) }
 
-    private fun poly(c: Canvas, pj: Projection, pts: List<Pt>) {
+    private fun poly(c: Canvas, pj: Projection, pts: List<Pt>, closed: Boolean = false) {
         if (pts.size < 2) return
         path.reset()
         for (i in pts.indices) {
             val p = xy(pj, pts[i].lat, pts[i].lon)
             if (i == 0) path.moveTo(p.x.toFloat(), p.y.toFloat()) else path.lineTo(p.x.toFloat(), p.y.toFloat())
+        }
+        if (closed && pts.size >= 3) {
+            path.close()
+            val style = paint.style; val color = paint.color
+            paint.style = Paint.Style.FILL; paint.color = AColor.argb(70, 29, 111, 216)
+            c.drawPath(path, paint)
+            paint.style = style; paint.color = color
         }
         c.drawPath(path, paint)
     }
@@ -146,7 +156,7 @@ class VeredaOverlay(private val density: Float) : Overlay() {
         paint.style = Paint.Style.STROKE; paint.pathEffect = null
 
         paint.strokeWidth = dp(4f); paint.color = AColor.parseColor("#1D6FD8")
-        for (r in d.routes) poly(c, pj, r.pts)
+        for (r in d.routes) poly(c, pj, r.pts, r.polygon)
 
         paint.strokeWidth = dp(5f); paint.color = AColor.parseColor("#FF4F8B")
         poly(c, pj, d.rec)
@@ -384,6 +394,7 @@ fun GuideCard(rows: List<GRow>, headTrue: Float?, decl: Double, modifier: Modifi
                     Text("✕", color = C.text, fontSize = 15.sp)
                 }
             }
+            row.extra?.let { Text(it, color = C.flag, fontSize = 12.sp) }
             if (row.lines.isEmpty()) Text("Esperando señal GPS…", color = C.mute, fontSize = 12.sp)
             row.lines.forEach { l ->
                 Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

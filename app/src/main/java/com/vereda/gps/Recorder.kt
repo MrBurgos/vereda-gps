@@ -107,12 +107,12 @@ object Recorder {
     }
 
     /** Guarda la ruta. Devuelve null si tiene menos de 2 puntos (no se guarda). */
-    fun finish(name: String): Route? {
+    fun finish(name: String, polygon: Boolean = false): Route? {
         var r = state.value ?: return null
         val now = System.currentTimeMillis()
         if (r.paused) r = r.copy(paused = false, pausedMs = r.pausedMs + (now - r.pauseStart))
         if (r.pts.size < 2) return null
-        val route = Route(Formats.newId(), name, r.start, now, duration(r, now), r.dist, r.pts)
+        val route = Route(Formats.newId(), name, r.start, now, duration(r, now), r.dist, r.pts, polygon && r.pts.size >= 3)
         cancel()
         AppState.addRoute(route)
         return route
